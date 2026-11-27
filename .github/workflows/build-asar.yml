@@ -191,12 +191,21 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = (Get-Content asar/manifest.json -Raw | ConvertFrom-Json).upstreamTag
           $ver = $tag -replace '^v', ''
-          npx --yes electron-builder@27.0.0-alpha.6 --win portable --prepackaged win-app `
-            -c.appId=top.chonghua.hermes.desktop `
-            -c.productName='Hermes Desktop' `
-            -c.copyright='Portable build' `
-            "-c.artifactName=Hermes-Desktop-$ver-win-x64-portable.exe" `
-            --publish never
+          $cfg = [ordered]@{
+            appId         = 'top.chonghua.hermes.desktop'
+            productName   = 'Hermes Desktop'
+            copyright     = 'Portable build'
+            directories   = @{ output = 'dist' }
+            extraMetadata = @{ version = $ver }
+            win           = @{
+              target       = @(@{ target = 'portable'; arch = @('x64') })
+              artifactName = "Hermes-Desktop-$ver-win-x64-portable.exe"
+            }
+          }
+          $cfg | ConvertTo-Json -Depth 6 | Out-File -Encoding utf8 builder-win.json
+          Get-Content builder-win.json
+          npx --yes electron-builder@27.0.0-alpha.6 --win --prepackaged win-app --config builder-win.json --publish never
+          if ($LASTEXITCODE -ne 0) { throw "electron-builder failed ($LASTEXITCODE)" }
           Get-ChildItem dist | Select-Object Name, Length
           Get-ChildItem dist -Filter *.exe | ForEach-Object {
             (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name |
