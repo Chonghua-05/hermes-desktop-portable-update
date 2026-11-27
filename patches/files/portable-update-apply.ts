@@ -112,6 +112,22 @@ function psQuote(value: string): string {
   return `'${value.replace(/'/g, `''`)}'`
 }
 
+/** Env vars the relaunched app needs (proxy + portable/hermes flags); the raw
+ *  electron binary is launched directly, so the launcher's exports are lost. */
+function relaunchEnv(): [string, string][] {
+  const keep = /^(HTTPS?_PROXY|ALL_PROXY|NO_PROXY|http_proxy|https_proxy|all_proxy|no_proxy|HERMES_[A-Z0-9_]*|PORTABLE_[A-Z0-9_]*|LANG|LC_ALL|LANGUAGE|XDG_RUNTIME_DIR|WAYLAND_DISPLAY|DISPLAY|DBUS_SESSION_BUS_ADDRESS|XDG_SESSION_TYPE)$/i
+
+  return Object.entries(process.env).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && keep.test(entry[0])
+  )
+}
+
+function shEnvLines(): string {
+  return relaunchEnv()
+    .map(([key, value]) => `export ${key}=${shQuote(value)}`)
+    .join('\n')
+}
+
 function posixScript(options: {
   resources: string
   workDir: string
@@ -131,6 +147,7 @@ PID=${pid}
 LOG="$WORK/apply.log"
 exec >>"$LOG" 2>&1
 
+${shEnvLines()}
 echo "[$(date -Is)] updater start (target ${version}, waiting for pid $PID)"
 i=0
 while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 240 ]; do

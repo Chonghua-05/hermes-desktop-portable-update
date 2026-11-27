@@ -76,14 +76,17 @@ index 869f000..97a475c 100644
  
    if (!status && checking) {
      return (
-@@ -390,6 +393,13 @@ function IdleView({
+@@ -390,6 +393,16 @@ function IdleView({
      )
    }
  
 +  // Portable packing-server build: the regular check failed because there is
 +  // no upstream updater. When the packing server is reachable, offer its
 +  // build+deploy flow instead of the "cannot reach the update server" dead end.
-+  if (target === 'client' && (!status.supported || status.error === 'check-failed') && portableManifest) {
++  // Portable packing build: the asar is produced by GitHub Actions in this
++  // repo, so every client update goes through the one-click panel instead of
++  // the upstream flow (which can only hand the user a manual command).
++  if (target === 'client' && portableManifest) {
 +    return <PortableUpdatePanel manifest={portableManifest} onRetryCheck={onRetryCheck} />
 +  }
 +

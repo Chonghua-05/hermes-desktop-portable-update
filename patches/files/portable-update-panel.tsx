@@ -162,10 +162,12 @@ export function PortableUpdatePanel({
         </Button>
       </div>
 
-      <div className="grid gap-2 rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-left font-mono text-[11px] leading-4 text-muted-foreground">
-        <span className="text-foreground/70"># 手动更新（Linux，重跑即更新）</span>
-        <span className="break-all">{INSTALL_COMMAND}</span>
-      </div>
+      {phase === 'error' && (
+        <div className="grid gap-2 rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-left font-mono text-[11px] leading-4 text-muted-foreground">
+          <span className="text-foreground/70"># 兜底：手动更新（Linux，重跑即更新）</span>
+          <span className="break-all">{INSTALL_COMMAND}</span>
+        </div>
+      )}
     </div>
   )
 }
