@@ -61,6 +61,13 @@ cp "$PATCH_DIR/files/portable-update-panel.tsx" apps/desktop/src/app/
 cp "$PATCH_DIR/files/portable-update-apply.ts" apps/desktop/electron/
 echo "[build] portable patch applied"
 
+# Reverse SSH remote access: makes the green client reachable from a public
+# host without frpc. Config: <userData>/remote-access.json.
+git apply --whitespace=nowarn "$PATCH_DIR/remote-access.patch" \
+  || { echo "[build] remote-access patch failed to apply (upstream changed?)" >&2; exit 1; }
+cp "$PATCH_DIR/files/remote-access.ts" "$PATCH_DIR/files/remote-access-ipc.ts" apps/desktop/electron/
+echo "[build] remote-access patch applied"
+
 # Bake build identity + update origin into the bundle: package.json version is
 # 0.0.0, so the panel compares against the tag constant instead.
 cat > apps/desktop/src/lib/portable-build-tag.ts <<EOF
