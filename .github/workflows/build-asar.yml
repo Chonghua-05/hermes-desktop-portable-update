@@ -147,3 +147,81 @@ jobs:
           name: app-asar-${{ steps.stage.outputs.rel }}
           path: release/
           retention-days: 14
+
+  # Windows single-file portable exe: Electron's win32 runtime + the app.asar
+  # this workflow just built, packed by electron-builder's `portable` target
+  # (self-extracting exe, no installer, no registry). The app itself redirects
+  # userData to ./data next to the exe when PORTABLE_EXECUTABLE_DIR is set.
+  windows:
+    needs: [probe, build]
+    if: needs.probe.outputs.tag != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-asar-*
+          path: asar
+          merge-multiple: true
+
+      - name: Fetch Electron win32 runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '44.9.3'
+          $url = "https://github.com/electron/electron/releases/download/v$ver/electron-v$ver-win32-x64.zip"
+          Invoke-WebRequest -Uri $url -OutFile electron.zip
+          Expand-Archive electron.zip -DestinationPath win-app -Force
+          Get-ChildItem win-app | Select-Object -First 5 Name
+
+      - name: Assemble prepackaged app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force win-app/resources | Out-Null
+          Copy-Item asar/app.asar win-app/resources/app.asar -Force
+          tar -xzf asar/app.asar.unpacked.tar.gz -C win-app/resources
+          if (-not (Test-Path win-app/resources/app.asar.unpacked)) { throw 'unpacked payload missing' }
+          Get-ChildItem win-app/resources | Select-Object Name, Length
+
+      - name: Package portable exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = (Get-Content asar/manifest.json -Raw | ConvertFrom-Json).upstreamTag
+          $ver = $tag -replace '^v', ''
+          npx --yes electron-builder@27.0.0-alpha.6 --win portable --prepackaged win-app `
+            -c.appId=top.chonghua.hermes.desktop `
+            -c.productName='Hermes Desktop' `
+            -c.copyright='Portable build' `
+            "-c.artifactName=Hermes-Desktop-$ver-win-x64-portable.exe" `
+            --publish never
+          Get-ChildItem dist | Select-Object Name, Length
+          Get-ChildItem dist -Filter *.exe | ForEach-Object {
+            (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name |
+              Out-File -Encoding ascii -NoNewline "$($_.FullName).sha256"
+          }
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hermes-desktop-win-portable
+          path: |
+            dist/*.exe
+            dist/*.sha256
+          retention-days: 14
+
+      - name: Attach exe to the release
+        if: github.event_name == 'schedule' || inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = (Get-Content asar/manifest.json -Raw | ConvertFrom-Json).upstreamTag
+          $rel = "asar-$tag"
+          $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe', '.sha256' } | ForEach-Object { $_.FullName }
+          gh release view $rel | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "release $rel not found; run with publish enabled" }
+          gh release upload $rel @files --clobber
