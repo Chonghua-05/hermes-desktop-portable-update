@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { createWriteStream, existsSync } from 'node:fs'
+import { net, session } from 'electron'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -80,11 +81,40 @@ function assertAssetUrl(url: string): URL {
   return parsed
 }
 
+/**
+ * Downloads must survive a proxied network: Node's global fetch (undici)
+ * ignores HTTP(S)_PROXY AND --proxy-server, so on a Clash/mihomo box the
+ * release asset simply never arrives. Electron's net.fetch runs on Chromium's
+ * stack; when a proxy env var is present we pin a dedicated session to it,
+ * otherwise it falls back to the app's configured proxy.
+ */
+function proxySession(): ReturnType<typeof session.fromPartition> | undefined {
+  const raw = process.env.HTTPS_PROXY ?? process.env.https_proxy ?? process.env.ALL_PROXY ?? process.env.all_proxy
+  if (!raw) {
+    return undefined
+  }
+  // Chromium wants socks5://; the h-suffix only affects DNS locally in curl.
+  const rules = raw.replace(/^socks5h:\/\//i, 'socks5://')
+  const pinned = session.fromPartition('portable-update')
+
+  void pinned.setProxy({ mode: 'fixed_servers', proxyRules: rules }).catch(() => undefined)
+
+  return pinned
+}
+
+async function downloadFetch(url: string, init: RequestInit): Promise<Response> {
+  const pinned = proxySession()
+
+  const request = pinned ? { ...init, session: pinned } : init
+
+  return net.fetch(url, request as never) as unknown as Promise<Response>
+}
+
 /** Stream to disk while hashing, so a 50 MB asar never sits in memory twice. */
 async function downloadAndHash(url: string, dest: string, expectedSha: string): Promise<void> {
   assertAssetUrl(url)
 
-  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15 * 60 * 1000) })
+  const response = await downloadFetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15 * 60 * 1000) })
 
   if (!response.ok || !response.body) {
     throw new Error(`download failed (${response.status}) for ${url}`)
