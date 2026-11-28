@@ -18,7 +18,7 @@ on:
   schedule:
     # Daily look for a new upstream 0.x release; probe skips the build when
     # that version is already published, so an idle day costs seconds only.
-    - cron: '0 3 * * *'
+    - cron: '0 */6 * * *'
 
 permissions:
   contents: write
