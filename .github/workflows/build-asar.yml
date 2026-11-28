@@ -248,10 +248,10 @@ jobs:
           cp rel/* out/
           cp win/* out/
           ls -l out
-          if gh release view "$REL" >/dev/null 2>&1; then
-            gh release upload "$REL" out/* --clobber
+          if gh release view "$REL" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$REL" out/* --clobber -R "$GITHUB_REPOSITORY"
           else
-            gh release create "$REL" out/* \
+            gh release create "$REL" out/* -R "$GITHUB_REPOSITORY" \
               --title "Hermes Desktop $REL" \
               --notes "Built from $UPSTREAM_REPO $TAG by GitHub Actions.
 
@@ -262,4 +262,4 @@ jobs:
 
           Windows: download Hermes-Desktop-<version>-win-x64-portable.exe and run it — single file, no installer, no registry."
           fi
-          gh release edit "$REL" --latest
+          gh release edit "$REL" --latest -R "$GITHUB_REPOSITORY"
