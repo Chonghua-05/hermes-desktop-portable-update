@@ -217,20 +217,21 @@ jobs:
           $code = $LASTEXITCODE
           Pop-Location
           if ($code -ne 0) { throw "electron-builder failed ($code)" }
-          Move-Item winproject/dist/* dist -Force
-          Get-ChildItem dist | Select-Object Name, Length
-          Get-ChildItem dist -Filter *.exe | ForEach-Object {
-            (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name |
-              Out-File -Encoding ascii -NoNewline "$($_.FullName).sha256"
-          }
+          $out = Join-Path $PWD 'winproject/dist'
+          Get-ChildItem $out | Select-Object Name, Length
+          $exe = Get-ChildItem $out -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw "no exe produced in $out" }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($exe.Name)" | Out-File -Encoding ascii -NoNewline "$($exe.FullName).sha256"
+          "exe=$($exe.FullName) size=$($exe.Length) sha256=$hash"
 
       - name: Upload exe artifact
         uses: actions/upload-artifact@v4
         with:
           name: hermes-desktop-win-portable
           path: |
-            dist/*.exe
-            dist/*.sha256
+            winproject/dist/*.exe
+            winproject/dist/*.sha256
           retention-days: 14
 
       - name: Attach exe to the release
@@ -242,7 +243,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = (Get-Content asar/manifest.json -Raw | ConvertFrom-Json).upstreamTag
           $rel = "asar-$tag"
-          $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe', '.sha256' } | ForEach-Object { $_.FullName }
+          $files = Get-ChildItem winproject/dist -File | Where-Object { $_.Extension -in '.exe', '.sha256' } | ForEach-Object { $_.FullName }
           gh release view $rel | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "release $rel not found; run with publish enabled" }
           gh release upload $rel @files --clobber
