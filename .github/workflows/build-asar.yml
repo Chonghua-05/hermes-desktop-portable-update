@@ -120,27 +120,6 @@ jobs:
           [ -n "$WINPTY" ] || { echo "win32 prebuilds missing from unpacked" >&2; exit 1; }
           echo "win32 prebuilds: $(du -sh "$(dirname "$WINPTY")" | cut -f1) ($(file -b "$WINPTY"))"
 
-      - name: Publish release
-        if: github.event_name == 'schedule' || inputs.publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REL: ${{ steps.stage.outputs.rel }}
-        run: |
-          set -euo pipefail
-          if gh release view "$REL" >/dev/null 2>&1; then
-            gh release upload "$REL" release/* --clobber
-          else
-            gh release create "$REL" release/* \
-              --title "Hermes Desktop $REL" \
-              --notes "app.asar built from $UPSTREAM_REPO $(jq -r .upstreamTag release/manifest.json) by GitHub Actions.
-
-          Install (Linux, idempotent — re-run to update):
-          \`\`\`bash
-          curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/install-hermes-desktop-linux.sh | bash
-          \`\`\`"
-          fi
-          gh release edit "$REL" --latest
-
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
@@ -234,16 +213,53 @@ jobs:
             winproject/dist/*.sha256
           retention-days: 14
 
-      - name: Attach exe to the release
-        if: github.event_name == 'schedule' || inputs.publish
-        shell: pwsh
+  # One release per upstream tag, always containing both platforms: Linux
+  # asar+unpacked+manifest+install script, and the Windows single exe. Runs
+  # only after build AND windows succeed, so a half-published release can
+  # never exist.
+  publish:
+    needs: [probe, build, windows]
+    if: >-
+      (github.event_name == 'schedule' || inputs.publish) &&
+      needs.build.result == 'success' && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-asar-*
+          path: rel
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hermes-desktop-win-portable
+          path: win
+
+      - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_REPO: NousResearch/hermes-agent
         run: |
-          $ErrorActionPreference = 'Stop'
-          $tag = (Get-Content asar/manifest.json -Raw | ConvertFrom-Json).upstreamTag
-          $rel = "asar-$tag"
-          $files = Get-ChildItem winproject/dist -File | Where-Object { $_.Extension -in '.exe', '.sha256' } | ForEach-Object { $_.FullName }
-          gh release view $rel | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "release $rel not found; run with publish enabled" }
-          gh release upload $rel @files --clobber
+          set -euo pipefail
+          TAG=$(jq -r .upstreamTag rel/manifest.json)
+          REL="asar-$TAG"
+          ls -l rel win
+          mkdir -p out
+          cp rel/* out/
+          cp win/* out/
+          ls -l out
+          if gh release view "$REL" >/dev/null 2>&1; then
+            gh release upload "$REL" out/* --clobber
+          else
+            gh release create "$REL" out/* \
+              --title "Hermes Desktop $REL" \
+              --notes "Built from $UPSTREAM_REPO $TAG by GitHub Actions.
+
+          Linux (idempotent — re-run to update):
+          \`\`\`bash
+          curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/install-hermes-desktop-linux.sh | bash
+          \`\`\`
+
+          Windows: download Hermes-Desktop-<version>-win-x64-portable.exe and run it — single file, no installer, no registry."
+          fi
+          gh release edit "$REL" --latest

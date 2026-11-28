@@ -1,9 +1,9 @@
 diff --git a/apps/desktop/electron/main.ts b/apps/desktop/electron/main.ts
-index 33bdfc0f20..ebc2f0009f 100644
+index 77d169366d..28459405c3 100644
 --- a/apps/desktop/electron/main.ts
 +++ b/apps/desktop/electron/main.ts
 @@ -131,6 +131,8 @@ import { registerChallengeWindowIpc } from './challenge-window-ipc'
- import { provisionCliLinks } from './cli-provision'
+ import { provisionCliLinks, shouldProvisionBundledCliLinks } from './cli-provision'
  import { readClipboardImagePng } from './clipboard-image'
  import { registerClipboardTextIpc } from './clipboard-ipc'
 +import { RemoteAccessManager, isConfigRunnable } from './remote-access'
@@ -11,7 +11,7 @@ index 33bdfc0f20..ebc2f0009f 100644
  import { closeStopFailureMessage, finishWindowsCloseStop, type RuntimeLock } from './close-stop-kill'
  import { shouldAttemptCloudBootCascade } from './cloud-boot-cascade'
  import { discoverWithTeamFallback } from './cloud-discovery'
-@@ -740,6 +742,17 @@ import { resolvePickerDefaultPath, setActiveGatewayProfile, setWslBridgeProfileS
+@@ -744,6 +746,17 @@ import { resolvePickerDefaultPath, setActiveGatewayProfile, setWslBridgeProfileS
  const IDENTITY_APP_NAME: string | null = applyDesktopIdentity(app)
  const USER_DATA_OVERRIDE: string | undefined = process.env.HERMES_DESKTOP_USER_DATA_DIR
  
@@ -29,7 +29,7 @@ index 33bdfc0f20..ebc2f0009f 100644
  if (USER_DATA_OVERRIDE || process.env.HERMES_DATA_DIR_SUFFIX) {
    const resolvedUserData: string = resolveDesktopUserData(app.getPath('userData'))
    fs.mkdirSync(resolvedUserData, { recursive: true })
-@@ -15950,6 +15963,24 @@ ipcMain.handle('hermes:selectPaths', async (_event, options: any = {}) => {
+@@ -15934,6 +15947,24 @@ ipcMain.handle('hermes:selectPaths', async (_event, options: any = {}) => {
  // Clipboard text read/write for the renderer (clipboard-ipc.ts).
  registerClipboardTextIpc(ipcMain, clipboard)
  
