@@ -76,6 +76,34 @@ export const PORTABLE_UPDATE_BASE = '$PORTABLE_UPDATE_BASE'
 export const PORTABLE_RELEASE_URL = '$PORTABLE_RELEASE_URL'
 EOF
 
+# Build identity: upstream bakes apps/desktop/build/install-stamp.json into the
+# bundle (__HERMES_INSTALL_STAMP__). Without it the status bar falls back to the
+# BACKEND's reported version, so a green build always claims to be whatever the
+# backend is — regardless of which asar is actually running.
+VER="${TAG#v}"
+STAMP_COMMIT=$(git rev-parse HEAD)
+STAMP_DATE=$(git show -s --format=%ct HEAD)
+mkdir -p apps/desktop/build
+cat > apps/desktop/build/install-stamp.json <<EOF
+{
+  "schemaVersion": 1,
+  "commit": "$STAMP_COMMIT",
+  "commitDate": $STAMP_DATE,
+  "branch": null,
+  "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "dirty": false,
+  "source": "ci",
+  "distribution": null,
+  "updateMechanism": "external",
+  "baseVersion": "$VER",
+  "displayVersion": "$VER",
+  "distance": 0,
+  "payload": "light",
+  "tag": "$TAG"
+}
+EOF
+echo "[build] install stamp: $(tr -d '\n' < apps/desktop/build/install-stamp.json | head -c 120)..."
+
 corepack pnpm install --no-frozen-lockfile --ignore-scripts --config.engine-strict=false --filter ./apps/desktop...
 
 # --ignore-scripts leaves node-pty without its binary; the bundle copies

@@ -75,6 +75,17 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
+      - name: Cache pnpm store and Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/pnpm/store
+            ~/.cache/electron
+            ~/.cache/node-gyp
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('patches/**', 'bin/**') }}-${{ needs.probe.outputs.tag }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
       - name: Enable corepack
         run: |
           corepack enable
@@ -133,7 +144,9 @@ jobs:
   # userData to ./data next to the exe when PORTABLE_EXECUTABLE_DIR is set.
   windows:
     needs: [probe, build]
-    if: needs.probe.outputs.tag != ''
+    if: >-
+      needs.probe.outputs.tag != '' &&
+      (github.event_name == 'schedule' || inputs.publish)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -143,6 +156,16 @@ jobs:
           pattern: app-asar-*
           path: asar
           merge-multiple: true
+
+      - name: Cache Electron and NSIS downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: ${{ runner.os }}-electron-44.9.3
+          restore-keys: |
+            ${{ runner.os }}-electron-
 
       - name: Fetch Electron win32 runtime
         shell: pwsh
