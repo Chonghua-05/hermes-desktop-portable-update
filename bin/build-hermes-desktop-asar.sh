@@ -63,6 +63,8 @@ echo "[build] portable patch applied"
 
 # Reverse SSH remote access: makes the green client reachable from a public
 # host without frpc. Config: <userData>/remote-access.json.
+# Re-runs leave the patch's new files behind; the patch adds them as new files.
+rm -f apps/desktop/electron/remote-access.ts apps/desktop/electron/remote-access-ipc.ts
 git apply --whitespace=nowarn "$PATCH_DIR/remote-access.patch" \
   || { echo "[build] remote-access patch failed to apply (upstream changed?)" >&2; exit 1; }
 cp "$PATCH_DIR/files/remote-access.ts" "$PATCH_DIR/files/remote-access-ipc.ts" apps/desktop/electron/
@@ -76,46 +78,29 @@ export const PORTABLE_UPDATE_BASE = '$PORTABLE_UPDATE_BASE'
 export const PORTABLE_RELEASE_URL = '$PORTABLE_RELEASE_URL'
 EOF
 
-# Build identity: upstream bakes apps/desktop/build/install-stamp.json into the
-# bundle (__HERMES_INSTALL_STAMP__). Without it the status bar falls back to the
-# BACKEND's reported version, so a green build always claims to be whatever the
-# backend is — regardless of which asar is actually running.
-VER="${TAG#v}"
-STAMP_COMMIT=$(git rev-parse HEAD)
-STAMP_DATE=$(git show -s --format=%ct HEAD)
-mkdir -p apps/desktop/build
-cat > apps/desktop/build/install-stamp.json <<EOF
-{
-  "schemaVersion": 1,
-  "commit": "$STAMP_COMMIT",
-  "commitDate": $STAMP_DATE,
-  "branch": null,
-  "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "dirty": false,
-  "source": "ci",
-  "distribution": null,
-  "updateMechanism": "external",
-  "baseVersion": "$VER",
-  "displayVersion": "$VER",
-  "distance": 0,
-  "payload": "light",
-  "tag": "$TAG"
-}
-EOF
-echo "[build] install stamp: $(tr -d '\n' < apps/desktop/build/install-stamp.json | head -c 120)..."
 
 corepack pnpm install --no-frozen-lockfile --ignore-scripts --config.engine-strict=false --filter ./apps/desktop...
 
 # --ignore-scripts leaves node-pty without its binary; the bundle copies
 # dist/node_modules/node-pty into app.asar, so it must be built here. NAPI
 # (node-addon-api) keeps the result valid across Node/Electron ABIs.
-corepack pnpm rebuild node-pty >/dev/null 2>&1 || true
+# Some deps declare a newer Node engine than the builder; --ignore-scripts above
+# already skipped them, so relax the same check here instead of failing the build.
+corepack pnpm --config.engine-strict=false rebuild node-pty >/dev/null 2>&1 || true
 PTY_NODE="apps/desktop/node_modules/node-pty/build/Release/pty.node"
 [ -f "$PTY_NODE" ] || PTY_NODE="node_modules/node-pty/build/Release/pty.node"
 [ -f "$PTY_NODE" ] || { echo "[build] node-pty binary missing; the bundle would ship a broken terminal" >&2; exit 1; }
 echo "[build] node-pty: $PTY_NODE"
 
 cd apps/desktop
+# Upstream stamps the artifact during `pnpm run build` (write-build-stamp.mjs).
+# HERMES_DESKTOP_VARIANT=light  -> payload 'light': the label then reports the
+#   CLIENT version; with the default 'bootstrap' the backend's version wins,
+#   which is how a green build could claim to be v0.23.4 forever.
+# HERMES_PAYLOAD_TAG=$TAG      -> displayVersion 0.23.5 baked (not null).
+export HERMES_DESKTOP_VARIANT=light
+export HERMES_PAYLOAD_TAG="$TAG"
+
 corepack pnpm run build
 
 mkdir -p "$ART/$TAG"
