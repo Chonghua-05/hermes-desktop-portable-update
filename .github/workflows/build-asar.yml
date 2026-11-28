@@ -201,6 +201,7 @@ jobs:
           } | ConvertTo-Json | Out-File -Encoding utf8 winproject/package.json
           [ordered]@{
             appId         = 'top.chonghua.hermes.desktop'
+            electronVersion = '44.9.3'
             productName   = 'Hermes Desktop'
             copyright     = 'Portable build'
             directories   = @{ output = 'dist' }
