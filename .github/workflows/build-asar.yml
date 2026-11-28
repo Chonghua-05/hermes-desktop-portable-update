@@ -191,7 +191,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = (Get-Content asar/manifest.json -Raw | ConvertFrom-Json).upstreamTag
           $ver = $tag -replace '^v', ''
-          $cfg = [ordered]@{
+          New-Item -ItemType Directory -Force winproject, winproject/dist | Out-Null
+          [ordered]@{
+            name        = 'hermes-desktop-portable'
+            version     = $ver
+            description = 'Hermes Desktop portable green build'
+            author      = 'Chonghua'
+            private     = $true
+          } | ConvertTo-Json | Out-File -Encoding utf8 winproject/package.json
+          [ordered]@{
             appId         = 'top.chonghua.hermes.desktop'
             productName   = 'Hermes Desktop'
             copyright     = 'Portable build'
@@ -201,11 +209,14 @@ jobs:
               target       = @(@{ target = 'portable'; arch = @('x64') })
               artifactName = "Hermes-Desktop-$ver-win-x64-portable.exe"
             }
-          }
-          $cfg | ConvertTo-Json -Depth 6 | Out-File -Encoding utf8 builder-win.json
-          Get-Content builder-win.json
-          npx --yes electron-builder@27.0.0-alpha.6 --win --prepackaged win-app --config builder-win.json --publish never
-          if ($LASTEXITCODE -ne 0) { throw "electron-builder failed ($LASTEXITCODE)" }
+          } | ConvertTo-Json -Depth 6 | Out-File -Encoding utf8 winproject/builder-win.json
+          Get-Content winproject/builder-win.json
+          Push-Location winproject
+          npx --yes electron-builder@27.0.0-alpha.6 --win --prepackaged ../win-app --config builder-win.json --publish never
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "electron-builder failed ($code)" }
+          Move-Item winproject/dist/* dist -Force
           Get-ChildItem dist | Select-Object Name, Length
           Get-ChildItem dist -Filter *.exe | ForEach-Object {
             (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name |
