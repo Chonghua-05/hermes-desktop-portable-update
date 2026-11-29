@@ -70,6 +70,14 @@ git apply --whitespace=nowarn "$PATCH_DIR/remote-access.patch" \
 cp "$PATCH_DIR/files/remote-access.ts" "$PATCH_DIR/files/remote-access-ipc.ts" apps/desktop/electron/
 echo "[build] remote-access patch applied"
 
+# [portable] Boot-race fix: a stale attempt superseded by a newer connection is
+# an expected cancellation — it must neither latch a fatal overlay nor publish
+# backend.error. Without this every cold boot can pop the "superseded" dialog
+# when the renderer's revalidate lands while the local spawn is still in flight.
+git apply --whitespace=nowarn "$PATCH_DIR/boot-superseded.patch" \
+  || { echo "[build] boot-superseded patch failed to apply (upstream changed?)" >&2; exit 1; }
+echo "[build] boot-superseded patch applied"
+
 # Bake build identity + update origin into the bundle: package.json version is
 # 0.0.0, so the panel compares against the tag constant instead.
 cat > apps/desktop/src/lib/portable-build-tag.ts <<EOF

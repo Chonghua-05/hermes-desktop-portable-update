@@ -1,0 +1,36 @@
+--- a/apps/desktop/electron/main.ts
++++ b/apps/desktop/electron/main.ts
+@@ -11498,6 +11498,16 @@
+       throw error
+     }
+ 
++    // [portable] A stale attempt superseded by a newer connection is an
++    // expected cancellation, not a boot failure: the newer attempt owns the
++    // connection, so the old flow must neither latch a fatal overlay nor
++    // publish a backend.error phase.
++    const supersededByNewerAttempt =
++      error instanceof Error && error.message.includes('superseded by a newer connection attempt')
++    if (supersededByNewerAttempt) {
++      rememberLog('[boot] attempt superseded by a newer connection; exiting quietly')
++    }
++
+     const message = error instanceof Error ? error.message : String(error)
+     const hostKeyChanged = isHostKeyChangedBootFailure(error)
+     const sshAuthFailed = isSshAuthFailedBootFailure(error)
+@@ -11521,7 +11531,7 @@
+     // on "session expired" until a full restart, defeating reconnect, the
+     // "Sign out & sign in" reload, and the wake-recovery revalidate path.
+     // A supervisor-owned respawn never latches (see the predicate).
+-    if (shouldLatchBackendStartFailure({ attemptedRemote })) {
++    if (!supersededByNewerAttempt && shouldLatchBackendStartFailure({ attemptedRemote })) {
+       backendStartFailure = error instanceof Error ? error : new Error(message)
+     }
+ 
+@@ -11557,6 +11567,7 @@
+       remoteReauthFailure = error instanceof Error ? error : new Error(message)
+     }
+ 
++    if (!supersededByNewerAttempt)
+     updateBootProgress(
+       {
+         error: message,
